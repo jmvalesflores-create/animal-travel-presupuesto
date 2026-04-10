@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Generador de Presupuestos</title>
+    <style>
+      body {
+        font-family: Arial, sans-serif;
+        margin: 0;
+        padding: 2rem;
+        background: #f4f6f8;
+      }
+      .container {
+        max-width: 720px;
+        margin: 0 auto;
+        background: #fff;
+        padding: 1.5rem;
+        border-radius: 8px;
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+      }
+      h1 {
+        margin-top: 0;
+      }
+      .grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 0.8rem;
+      }
+      .field {
+        display: flex;
+        flex-direction: column;
+      }
+      .field.full {
+        grid-column: 1 / -1;
+      }
+      label {
+        margin-bottom: 0.3rem;
+        font-size: 0.9rem;
+        color: #333;
+      }
+      input,
+      textarea {
+        padding: 0.55rem;
+        border: 1px solid #ccd2d9;
+        border-radius: 6px;
+      }
+      button {
+        margin-top: 1rem;
+        background: #0d6efd;
+        color: white;
+        border: 0;
+        border-radius: 6px;
+        padding: 0.7rem 1rem;
+        cursor: pointer;
+      }
+      .status {
+        margin-top: 0.8rem;
+        font-size: 0.9rem;
+      }
+      @media (max-width: 700px) {
+        .grid {
+          grid-template-columns: 1fr;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="container">
+      <h1>Generar presupuesto</h1>
+      <form id="presupuesto-form">
+        <div class="grid">
+          <div class="field">
+            <label for="cliente">Cliente</label>
+            <input id="cliente" required maxlength="120" />
+          </div>
+          <div class="field">
+            <label for="contacto">Contacto</label>
+            <input id="contacto" maxlength="120" />
+          </div>
+          <div class="field">
+            <label for="fecha">Fecha</label>
+            <input id="fecha" type="date" required />
+          </div>
+          <div class="field">
+            <label for="subtotal">Subtotal</label>
+            <input id="subtotal" type="number" min="0" step="0.01" required />
+          </div>
+          <div class="field">
+            <label for="iva">IVA</label>
+            <input id="iva" type="number" min="0" step="0.01" required />
+          </div>
+          <div class="field">
+            <label for="total">Total</label>
+            <input id="total" type="number" min="0" step="0.01" required />
+          </div>
+          <div class="field full">
+            <label for="descripcion">Descripcion</label>
+            <textarea id="descripcion" rows="4" required maxlength="500"></textarea>
+          </div>
+        </div>
+        <button type="submit">Generar presupuesto</button>
+        <div id="status" class="status"></div>
+      </form>
+    </div>
+
+    <script>
+      const form = document.getElementById("presupuesto-form");
+      const statusEl = document.getElementById("status");
+      const fechaInput = document.getElementById("fecha");
+      if (!fechaInput.value) {
+        fechaInput.value = new Date().toISOString().split("T")[0];
+      }
+
+      function parseNumberInput(id) {
+        const el = document.getElementById(id);
+        const value = el.valueAsNumber;
+        return Number.isFinite(value) ? value : NaN;
+      }
+
+      form.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        statusEl.textContent = "Generando archivo...";
+
+        const subtotal = parseNumberInput("subtotal");
+        const iva = parseNumberInput("iva");
+        const total = parseNumberInput("total");
+
+        if (!Number.isFinite(subtotal) || !Number.isFinite(iva) || !Number.isFinite(total)) {
+          statusEl.textContent = "Revisa subtotal, IVA y total: deben ser numeros validos.";
+          return;
+        }
+
+        const payload = {
+          cliente: document.getElementById("cliente").value.trim(),
+          contacto: document.getElementById("contacto").value.trim() || null,
+          fecha: document.getElementById("fecha").value,
+          descripcion: document.getElementById("descripcion").value.trim(),
+          subtotal,
+          iva,
+          total,
+        };
+
+        try {
+          const response = await fetch("/api/v1/presupuestos/generar", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload),
+          });
+
+          if (!response.ok) {
+            const contentType = response.headers.get("Content-Type") || "";
+            if (contentType.includes("application/json")) {
+              const errorJson = await response.json();
+              const detail = Array.isArray(errorJson.detail)
+                ? errorJson.detail.map((d) => d.msg).join(" | ")
+                : errorJson.detail || "Error en la generacion.";
+              throw new Error(detail);
+            }
+            const errorText = await response.text();
+            throw new Error(errorText || "Error en la generacion.");
+          }
+
+          const blob = await response.blob();
+          const disposition = response.headers.get("Content-Disposition") || "";
+          const filenameMatch = disposition.match(/filename="(.+)"/);
+          const filename = filenameMatch ? filenameMatch[1] : "presupuesto.xlsx";
+
+          const url = window.URL.createObjectURL(blob);
+          const link = document.createElement("a");
+          link.href = url;
+          link.download = filename;
+          document.body.appendChild(link);
+          link.click();
+          link.remove();
+          window.URL.revokeObjectURL(url);
+
+          statusEl.textContent = "Presupuesto generado y descargado.";
+        } catch (error) {
+          statusEl.textContent = `No se pudo generar el presupuesto: ${error.message}`;
+          console.error(error);
+        }
+      });
+    </script>
+  </body>
+</html>

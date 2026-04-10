@@ -1,0 +1,24 @@
+# Entorno virtual
+.venv/
+venv/
+env/
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.eggs/
+dist/
+build/
+
+# Variables locales (no subir secretos)
+.env
+
+# Archivo de prueba local
+prueba_presupuesto.xlsx
+
+# IDE / OS
+.idea/
+.DS_Store
+Thumbs.db
